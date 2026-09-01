@@ -29,7 +29,7 @@ It does **not** use an LLM to generate prose, perform OCR, preserve the customer
 ## Run locally
 
 ```bash
-UV_CACHE_DIR=./work/uv-cache uv sync --python /opt/homebrew/bin/python3.11
+UV_CACHE_DIR=./work/uv-cache uv sync --python 3.11
 UV_CACHE_DIR=./work/uv-cache uv run uvicorn app.main:app --reload
 ```
 
