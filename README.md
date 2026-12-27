@@ -31,7 +31,7 @@ Open `http://127.0.0.1:8000`.
 
 - Create a bid project
 - Upload and categorize RFP files, RFP attachments, and company material
-- Parse DOCX and XLSX files with Docling; extract text PDFs locally without OCR
+- Extract text PDFs with `pypdf` (no OCR), DOCX files with Docling, and XLSX files with `openpyxl`
 - Browse extracted text by page, section, table, or worksheet
 - Preserve original uploads and show clear processing failures
 - Open an in-product demonstration workspace with inspectable source material
