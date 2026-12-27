@@ -19,7 +19,7 @@ class DocumentParseError(ValueError):
 
 
 def parse_document(path: Path) -> list[ExtractedBlock]:
-    """Convert a supported text document with Docling and retain source provenance."""
+    """Extract text and source provenance from supported PDF, DOCX, and XLSX files."""
     suffix = path.suffix.lower()
     if suffix not in SUPPORTED_EXTENSIONS:
         raise DocumentParseError("Only text PDFs, DOCX, and XLSX files are supported in this version.")
@@ -28,9 +28,14 @@ def parse_document(path: Path) -> list[ExtractedBlock]:
 
     try:
         if suffix == ".pdf":
-            return _pdf_blocks(path)
-        result = DocumentConverter().convert(path)
-        document = result.document
+            blocks = _pdf_blocks(path)
+        elif suffix == ".xlsx":
+            blocks = _xlsx_blocks(path)
+        else:
+            result = DocumentConverter().convert(path)
+            blocks = list(_blocks_from_docling(result.document, suffix))
+    except DocumentParseError:
+        raise
     except Exception as exc:  # Docling exposes parser-specific exceptions inconsistently across formats.
         message = str(exc).lower()
         if suffix == ".pdf" and any(word in message for word in ("password", "encrypted", "decrypt")):
@@ -40,7 +45,6 @@ def parse_document(path: Path) -> list[ExtractedBlock]:
             "scanned, damaged, and password-protected files are not supported."
         ) from exc
 
-    blocks = _xlsx_blocks(path) if suffix == ".xlsx" else list(_blocks_from_docling(document, suffix))
     if not blocks:
         if suffix == ".pdf":
             raise DocumentParseError(
@@ -56,6 +60,9 @@ def _pdf_blocks(path: Path) -> list[ExtractedBlock]:
         reader = PdfReader(path)
     except Exception as exc:
         raise DocumentParseError("This PDF could not be opened. Upload an unlocked, text-based PDF.") from exc
+
+    if reader.is_encrypted:
+        raise DocumentParseError("This PDF is password-protected. Upload an unlocked text-based PDF.")
 
     blocks: list[ExtractedBlock] = []
     for page_number, page in enumerate(reader.pages, start=1):
@@ -122,20 +129,23 @@ def _xlsx_blocks(path: Path) -> list[ExtractedBlock]:
         raise DocumentParseError("This workbook could not be opened. Upload a valid, unprotected XLSX file.") from exc
 
     blocks: list[ExtractedBlock] = []
-    for worksheet in workbook.worksheets:
-        for row_number, row in enumerate(worksheet.iter_rows(values_only=True), start=1):
-            values = [str(value).strip() for value in row if value is not None and str(value).strip()]
-            if not values:
-                continue
-            cell_range = f"A{row_number}:{_column_name(len(row))}{row_number}"
-            blocks.append(
-                ExtractedBlock(
-                    id=str(uuid4()),
-                    kind="worksheet row",
-                    text=" | ".join(values),
-                    source=SourceLocation(label=f"Worksheet {worksheet.title} · {cell_range}", sheet=worksheet.title),
+    try:
+        for worksheet in workbook.worksheets:
+            for row_number, row in enumerate(worksheet.iter_rows(values_only=True), start=1):
+                values = [str(value).strip() for value in row if value is not None and str(value).strip()]
+                if not values:
+                    continue
+                cell_range = f"A{row_number}:{_column_name(len(row))}{row_number}"
+                blocks.append(
+                    ExtractedBlock(
+                        id=str(uuid4()),
+                        kind="worksheet row",
+                        text=" | ".join(values),
+                        source=SourceLocation(label=f"Worksheet {worksheet.title} · {cell_range}", sheet=worksheet.title),
+                    )
                 )
-            )
+    finally:
+        workbook.close()
     return blocks
 
 
